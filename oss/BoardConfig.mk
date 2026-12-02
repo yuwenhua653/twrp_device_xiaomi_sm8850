@@ -13,6 +13,8 @@ TW_LOAD_VENDOR_MODULES := "$(MYRON_OSS_RECOVERY_MODULES)"
 BOARD_SUPER_PARTITION_SIZE := 14495514624
 BOARD_QTI_DYNAMIC_PARTITIONS_SIZE := 14491320320
 BOARD_VENDOR_DLKMIMAGE_FILE_SYSTEM_TYPE := erofs
+TARGET_SYSTEM_PROP := $(filter-out $(DEVICE_PATH)/config/dynamic-stock.prop,$(TARGET_SYSTEM_PROP))
+TARGET_SYSTEM_PROP += $(DEVICE_PATH)/oss/system.prop
 
 # thermal_zone numbers depend on probe order. Do not show an unrelated sensor
 # as CPU temperature; the recovery default can be used until a stable path is

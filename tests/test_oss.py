@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,7 +14,7 @@ def board(product):
     keys = ["TW_LOAD_VENDOR_MODULES", "TW_LOAD_VENDOR_BOOT_MODULES",
             "TW_LOAD_VENDOR_MODULES_EXCLUDE_GKI", "BOARD_SUPER_PARTITION_SIZE",
             "BOARD_QTI_DYNAMIC_PARTITIONS_SIZE",
-            "BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE"]
+            "BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE", "TARGET_SYSTEM_PROP"]
     source = f"DEVICE_PATH := {ROOT}\nTARGET_PRODUCT := {product}\n"
     source += f"include {ROOT}/BoardConfig.mk\n"
     source += "\n".join(f"$(info {k}=$({k}))" for k in keys)
@@ -24,6 +25,25 @@ def board(product):
 
 
 class ProductTests(unittest.TestCase):
+    def test_partition_tool_capacity_matches_selected_board(self):
+        for product in ("twrp_myron_oss", "twrp_sm8850"):
+            config = board(product)
+            capacity = []
+            for name in config["TARGET_SYSTEM_PROP"].split():
+                capacity.extend(line.split("=", 1)[1] for line in Path(name).read_text().splitlines()
+                                if line.startswith("ro.dynamic.full_size="))
+            self.assertEqual(capacity, [config["BOARD_SUPER_PARTITION_SIZE"]], product)
+
+    def test_repo_resolves_recovery_revision_without_origin(self):
+        manifest = ET.parse(ROOT / "oss/twrp-source.xml").getroot()
+        project = manifest.find("extend-project")
+        self.assertEqual(project.attrib["name"], "android_bootable_recovery")
+        self.assertEqual(project.attrib["path"], "bootable/recovery")
+        self.assertEqual(project.attrib["revision"], "06dee2564f56ed0ab319686dfd3302d8ed06276d")
+        workflow = (ROOT / ".github/workflows/build-myron-oss.yml").read_text()
+        self.assertLess(workflow.index("cp ../device-tree/oss/twrp-source.xml"), workflow.index("repo sync -c"))
+        self.assertNotIn("fetch --depth=1 origin", workflow)
+
     def test_oss_dependencies_and_geometry(self):
         config = board("twrp_myron_oss")
         modules = config["TW_LOAD_VENDOR_MODULES"].strip('"').split()

@@ -45,10 +45,12 @@ jobs:
           set -e -o pipefail
           repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp \
             -b 814b553116ceedde197f70389cff9661d81d8337 --depth=1 --no-clone-bundle
+          # repo names remotes from the manifest, not necessarily "origin".
+          # Resolve the reviewed loader revision through repo itself.
+          mkdir -p .repo/local_manifests
+          cp ../device-tree/oss/twrp-source.xml .repo/local_manifests/myron-oss.xml
           repo sync -c -j4 --no-tags --no-clone-bundle 2>&1 | tee ../logs/sync.log
-          # Pin the loader whose vendor_boot/false-flag semantics were reviewed.
-          git -C bootable/recovery fetch --depth=1 origin 06dee2564f56ed0ab319686dfd3302d8ed06276d
-          git -C bootable/recovery checkout --detach 06dee2564f56ed0ab319686dfd3302d8ed06276d
+          test "$(git -C bootable/recovery rev-parse HEAD)" = 06dee2564f56ed0ab319686dfd3302d8ed06276d
           mkdir -p device/xiaomi/sm8850
           cp -a ../device-tree/. device/xiaomi/sm8850/
           repo manifest -r -o ../logs/manifest.xml
