@@ -1,0 +1,88 @@
+name: Myron OSS TWRP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [twrp-16.0]
+    paths:
+      - 'oss/**'
+      - 'tests/**'
+      - 'recovery/**'
+      - '*.mk'
+      - '.github/workflows/build-myron-oss.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: myron-oss-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device-tree
+      - name: Host regression checks
+        run: python3 -m unittest discover -s device-tree/tests -v
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update
+          sudo apt-get install -y repo git-lfs bc bison build-essential ccache curl flex \
+            g++-multilib gcc-multilib libelf-dev libssl-dev libxml2-utils lz4 \
+            lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+          git config --global user.name '${{ github.actor }}'
+          git config --global user.email '${{ github.actor }}@users.noreply.github.com'
+          mkdir -p source logs
+          df -h
+      - name: Sync TWRP source
+        working-directory: source
+        run: |
+          set -e -o pipefail
+          repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp \
+            -b 814b553116ceedde197f70389cff9661d81d8337 --depth=1 --no-clone-bundle
+          repo sync -c -j4 --no-tags --no-clone-bundle 2>&1 | tee ../logs/sync.log
+          # Pin the loader whose vendor_boot/false-flag semantics were reviewed.
+          git -C bootable/recovery fetch --depth=1 origin 06dee2564f56ed0ab319686dfd3302d8ed06276d
+          git -C bootable/recovery checkout --detach 06dee2564f56ed0ab319686dfd3302d8ed06276d
+          mkdir -p device/xiaomi/sm8850
+          cp -a ../device-tree/. device/xiaomi/sm8850/
+          repo manifest -r -o ../logs/manifest.xml
+          git -C device/xiaomi/sm8850 rev-parse HEAD > ../logs/device-tree-commit.txt
+      - name: Build standard recoveryimage
+        working-directory: source
+        shell: bash
+        run: |
+          set -e -o pipefail
+          source build/envsetup.sh
+          lunch twrp_myron_oss bp2a eng 2>&1 | tee ../logs/lunch.log
+          m -j"$(nproc)" recoveryimage 2>&1 | tee ../logs/build.log
+          python3 device/xiaomi/sm8850/tests/check_recovery_image.py \
+            out/target/product/sm8850/recovery.img | tee ../logs/image-check.txt
+          python3 system/tools/mkbootimg/unpack_bootimg.py \
+            --boot_img out/target/product/sm8850/recovery.img --out ../unpacked \
+            > ../logs/boot-header.txt
+          lz4 -dc ../unpacked/ramdisk | cpio -it > ../logs/ramdisk-files.txt
+          grep -q 'system/bin/myron-oss-status.sh$' ../logs/ramdisk-files.txt
+          grep -q 'vendor/bin/wait-adsp-ready.sh$' ../logs/ramdisk-files.txt
+          grep -q 'lib/firmware/focaltech_ts_fw_myron.bin$' ../logs/ramdisk-files.txt
+          sha256sum out/target/product/sm8850/recovery.img > ../logs/SHA256SUMS
+      - name: Upload experimental image
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-myron-oss-experimental-${{ github.run_id }}
+          path: source/out/target/product/sm8850/recovery.img
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-myron-oss-logs-${{ github.run_id }}
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 14
