@@ -104,3 +104,13 @@ service vendor.wait-adsp /system/bin/sh /vendor/bin/wait-adsp-ready.sh
     disabled
     oneshot
     seclabel u:r:recovery:s0
+
+on property:twrp.modules.loaded=true && property:ro.twrp.myron_oss=true
+    start recovery.myron-oss-status
+
+service recovery.myron-oss-status /system/bin/sh /system/bin/myron-oss-status.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
