@@ -6,6 +6,7 @@ report=/tmp/myron-oss-status.txt
     echo "Myron OSS recovery diagnostics"
     uname -a
     echo "sku=$(getprop ro.boot.hardware.sku) slot=$(getprop ro.boot.slot_suffix)"
+    echo "touch_mode=$(getprop twrp.touch.mode) (selection may still be pending)"
     for module in ufs_qcom arm_smmu msm_drm focaltech_myron smcinvoke_dlkm \
         qcom_q6v5_pas adsp_loader_dlkm qti_pmic_glink qcom_hv_haptics nxp_nci; do
         if [ -d "/sys/module/$module" ]; then

@@ -29,10 +29,14 @@ class ProductTests(unittest.TestCase):
         for product in ("twrp_myron_oss", "twrp_sm8850"):
             config = board(product)
             capacity = []
+            profile = []
             for name in config["TARGET_SYSTEM_PROP"].split():
                 capacity.extend(line.split("=", 1)[1] for line in Path(name).read_text().splitlines()
                                 if line.startswith("ro.dynamic.full_size="))
+                profile.extend(line.split("=", 1)[1] for line in Path(name).read_text().splitlines()
+                               if line.startswith("ro.twrp.myron_oss="))
             self.assertEqual(capacity, [config["BOARD_SUPER_PARTITION_SIZE"]], product)
+            self.assertEqual(profile, ["true" if product == "twrp_myron_oss" else "false"])
 
     def test_repo_resolves_recovery_revision_without_origin(self):
         manifest = ET.parse(ROOT / "oss/twrp-source.xml").getroot()

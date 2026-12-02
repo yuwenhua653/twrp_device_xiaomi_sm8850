@@ -3,4 +3,3 @@
 $(call inherit-product, device/xiaomi/sm8850/twrp_sm8850.mk)
 PRODUCT_NAME := twrp_myron_oss
 PRODUCT_MODEL := REDMI K90 Pro Max OSS
-PRODUCT_PROPERTY_OVERRIDES += ro.twrp.myron_oss=true

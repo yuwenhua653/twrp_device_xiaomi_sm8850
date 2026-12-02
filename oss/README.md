@@ -45,6 +45,16 @@ product. ADSP readiness now follows `adsp.mdt`, not a probe-order-dependent
 remoteproc number; no DSP other than a running ADSP releases dependent HALs.
 The hardcoded thermal_zone25 override is removed for the OSS product.
 
+Touch is also selected at runtime after modules and variant libraries are
+ready. `focaltech_myron` directly reports Linux evdev multitouch events; it
+does not implement the Xiaomi THP ioctl ABI. Recovery therefore skips
+`touch_report` when that native driver/input is present. A kernel exposing
+`/dev/xiaomi-touch` instead retains upstream THP startup. The selection is
+reported by `getprop twrp.touch.mode`; it is not tied to a kernel release.
+
+The partition-tool property `ro.dynamic.full_size` is selected with the
+board geometry, so the OSS product cannot retain the upstream super size.
+
 ## Build
 
 Use upstream TWRP-Test's `twrp-16.0` manifest, with this tree at
