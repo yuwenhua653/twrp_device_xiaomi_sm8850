@@ -34,10 +34,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y repo git-lfs bc bison build-essential ccache curl flex \
             g++-multilib gcc-multilib libelf-dev libssl-dev libxml2-utils lz4 \
-            lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+            lzop pngcrush procps rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
           git config --global user.name '${{ github.actor }}'
           git config --global user.email '${{ github.actor }}@users.noreply.github.com'
           mkdir -p source logs
+          # Soong warns that this runner's 15.3 GiB RAM is below its minimum.
+          # Keep the existing swap and add headroom for graph generation.
+          sudo fallocate -l 16G /swapfile-twrp
+          sudo chmod 600 /swapfile-twrp
+          sudo mkswap /swapfile-twrp
+          sudo swapon /swapfile-twrp
+          free -h
+          swapon --show
           df -h
       - name: Sync TWRP source
         working-directory: source
@@ -60,6 +68,19 @@ jobs:
         shell: bash
         run: |
           set -e -o pipefail
+          vmstat -w 30 > ../logs/memory.log &
+          monitor_pid=$!
+          finish_build() {
+            result=$?
+            trap - EXIT
+            kill "$monitor_pid" 2>/dev/null || true
+            wait "$monitor_pid" 2>/dev/null || true
+            echo "Build shell exit code: $result" | tee ../logs/build-exit.txt
+            exit "$result"
+          }
+          trap finish_build EXIT
+          trap 'exit 143' TERM
+          trap 'exit 130' INT
           source build/envsetup.sh
           # lunch exports the product/release into this shell. Piping the
           # function into tee would discard those exports in a subshell.
@@ -67,7 +88,7 @@ jobs:
           test "$TARGET_PRODUCT" = twrp_myron_oss
           test "$TARGET_RELEASE" = bp2a
           test "$TARGET_BUILD_VARIANT" = eng
-          m -j"$(nproc)" recoveryimage 2>&1 | tee ../logs/build.log
+          m -j2 recoveryimage 2>&1 | tee ../logs/build.log
           python3 device/xiaomi/sm8850/tests/check_recovery_image.py \
             out/target/product/sm8850/recovery.img | tee ../logs/image-check.txt
           python3 system/tools/mkbootimg/unpack_bootimg.py \
@@ -78,6 +99,22 @@ jobs:
           grep -q 'vendor/bin/wait-adsp-ready.sh$' ../logs/ramdisk-files.txt
           grep -q 'lib/firmware/focaltech_ts_fw_myron.bin$' ../logs/ramdisk-files.txt
           sha256sum out/target/product/sm8850/recovery.img > ../logs/SHA256SUMS
+      - name: Collect runner diagnostics
+        if: always()
+        run: |
+          mkdir -p logs
+          {
+            date -u
+            free -h
+            swapon --show
+            df -h
+            cat /proc/pressure/memory || true
+            cat /sys/fs/cgroup/memory.events || true
+          } > logs/runner-final.txt 2>&1
+          sudo dmesg -T > logs/kernel-messages.txt 2>&1 || true
+          for file in source/out/soong.log source/out/soong.log.gz source/out/error.log; do
+            if [ -f "$file" ]; then cp "$file" logs/; fi
+          done
       - name: Upload experimental image
         uses: actions/upload-artifact@v4
         with:
