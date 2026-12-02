@@ -5,4 +5,5 @@
 #
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/twrp_sm8850.mk
+    $(LOCAL_DIR)/twrp_sm8850.mk \
+    $(LOCAL_DIR)/twrp_myron_oss.mk

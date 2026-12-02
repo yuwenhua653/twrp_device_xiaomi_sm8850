@@ -153,3 +153,8 @@ TW_LOAD_VENDOR_MODULES := "adsp_loader_dlkm.ko rproc_qcom_common.ko q6_dlkm.ko q
 TW_LOAD_VENDOR_MODULES_EXCLUDE_GKI := true
 TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone25/temp" # CPU-0-0-0
 TW_BACKUP_EXCLUSIONS := /data/fonts,/data/adb/ap,/data/adb/ksu
+
+# Separate product: the original multi-device target retains its defaults.
+ifeq ($(TARGET_PRODUCT),twrp_myron_oss)
+include $(DEVICE_PATH)/oss/BoardConfig.mk
+endif

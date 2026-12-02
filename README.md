@@ -48,3 +48,9 @@ verify credential decryption; both hardware variants still need device testing.
 ## Build it yourself
 
 - [TWRP-Test/platform_manifest_twrp_aosp](https://github.com/TWRP-Test/platform_manifest_twrp_aosp)
+
+## Myron OSS integration
+
+For the K90 Pro Max OSS kernel/ROM, use the separate `twrp_myron_oss`
+product. See [build and compatibility notes](oss/README.md). This fork's OSS
+support is experimental until device testing is complete.
