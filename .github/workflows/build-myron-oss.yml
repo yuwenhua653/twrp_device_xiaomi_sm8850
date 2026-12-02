@@ -7,6 +7,7 @@ on:
     paths:
       - 'oss/**'
       - 'tests/**'
+      - 'ci/**'
       - 'recovery/**'
       - '*.mk'
       - '.github/workflows/build-myron-oss.yml'
@@ -28,6 +29,13 @@ jobs:
           path: device-tree
       - name: Host regression checks
         run: python3 -m unittest discover -s device-tree/tests -v
+      - name: Check build resource isolation
+        run: |
+          sudo systemd-run --scope --unit=twrp-preflight \
+            -p MemoryHigh=12G -p MemoryMax=13G -p MemorySwapMax=12G \
+            -p CPUQuota=200% -p CPUWeight=50 \
+            runuser -u "$(id -un)" -- env SOONG_GOMEMLIMIT=10GiB \
+            bash device-tree/ci/build-recovery.sh --check-scope
       - name: Prepare runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -68,37 +76,28 @@ jobs:
         shell: bash
         run: |
           set -e -o pipefail
-          vmstat -w 30 > ../logs/memory.log &
+          python3 -u ../device-tree/ci/monitor-build.py ../logs &
           monitor_pid=$!
           finish_build() {
             result=$?
             trap - EXIT
-            kill "$monitor_pid" 2>/dev/null || true
-            wait "$monitor_pid" 2>/dev/null || true
+            set +e
+            python3 -u ../device-tree/ci/monitor-build.py ../logs --once
+            sudo systemctl show twrp-build.scope > ../logs/scope-final.txt 2>&1
+            sudo systemctl stop twrp-build.scope >/dev/null 2>&1
+            kill "$monitor_pid" 2>/dev/null
+            wait "$monitor_pid" 2>/dev/null
             echo "Build shell exit code: $result" | tee ../logs/build-exit.txt
             exit "$result"
           }
           trap finish_build EXIT
           trap 'exit 143' TERM
           trap 'exit 130' INT
-          source build/envsetup.sh
-          # lunch exports the product/release into this shell. Piping the
-          # function into tee would discard those exports in a subshell.
-          lunch twrp_myron_oss bp2a eng > >(tee ../logs/lunch.log) 2>&1
-          test "$TARGET_PRODUCT" = twrp_myron_oss
-          test "$TARGET_RELEASE" = bp2a
-          test "$TARGET_BUILD_VARIANT" = eng
-          m -j2 recoveryimage 2>&1 | tee ../logs/build.log
-          python3 device/xiaomi/sm8850/tests/check_recovery_image.py \
-            out/target/product/sm8850/recovery.img | tee ../logs/image-check.txt
-          python3 system/tools/mkbootimg/unpack_bootimg.py \
-            --boot_img out/target/product/sm8850/recovery.img --out ../unpacked \
-            > ../logs/boot-header.txt
-          lz4 -dc ../unpacked/ramdisk | cpio -it > ../logs/ramdisk-files.txt
-          grep -q 'system/bin/myron-oss-status.sh$' ../logs/ramdisk-files.txt
-          grep -q 'vendor/bin/wait-adsp-ready.sh$' ../logs/ramdisk-files.txt
-          grep -q 'lib/firmware/focaltech_ts_fw_myron.bin$' ../logs/ramdisk-files.txt
-          sha256sum out/target/product/sm8850/recovery.img > ../logs/SHA256SUMS
+          sudo systemd-run --scope --unit=twrp-build \
+            -p MemoryHigh=12G -p MemoryMax=13G -p MemorySwapMax=12G \
+            -p CPUQuota=200% -p CPUWeight=50 \
+            runuser -u "$(id -un)" -- env SOONG_GOMEMLIMIT=10GiB \
+            bash ../device-tree/ci/build-recovery.sh
       - name: Collect runner diagnostics
         if: always()
         run: |
@@ -112,6 +111,7 @@ jobs:
             cat /sys/fs/cgroup/memory.events || true
           } > logs/runner-final.txt 2>&1
           sudo dmesg -T > logs/kernel-messages.txt 2>&1 || true
+          sudo journalctl -b -u twrp-build.scope --no-pager > logs/build-scope-journal.txt 2>&1 || true
           for file in source/out/soong.log source/out/soong.log.gz source/out/error.log; do
             if [ -f "$file" ]; then cp "$file" logs/; fi
           done

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class BuildEnvironmentTests(unittest.TestCase):
     def test_lunch_exports_reach_build_shell(self):
-        workflow = (ROOT / ".github/workflows/build-myron-oss.yml").read_text()
+        workflow = (ROOT / "ci/build-recovery.sh").read_text()
         command = next(line.strip() for line in workflow.splitlines()
                        if line.strip().startswith("lunch twrp_myron_oss "))
         with tempfile.TemporaryDirectory() as directory:
